@@ -30,7 +30,16 @@
   <h2>🚀 Dernier push</h2>
   <p class="panneau-push__resume">
     {% if dp.etat == "en_cours" %}
-    ⏳ Push en cours depuis <span id="push-compteur-secondes">0</span>s —
+    ⏳ Push en cours depuis <span id="push-compteur-secondes">0 s</span>
+    <span class="panneau-push__duree-precedente"
+          title="Durée totale du dernier push abouti de ce projet (crochet de tests compris, pas seulement le crochet) — calculée par le moteur de push.">
+      {% if dp.duree_dernier_push_abouti_formatee %}
+      — durée du dernier push abouti : {{ dp.duree_dernier_push_abouti_formatee }}
+      {% else %}
+      — aucune durée précédente connue
+      {% endif %}
+    </span>
+    —
     {% elif dp.etat == "pousse" %}
     ✅ Poussé —
     {% elif dp.etat == "refuse" %}
@@ -43,7 +52,7 @@
     {{ dp.branches|join(", ") }}
   </p>
   <p class="panneau-push__horaires statut">
-    Démarré {{ dp.debut }}{% if dp.fin %} — terminé {{ dp.fin }}{% endif %}
+    Démarré {{ dp.debut }}{% if dp.fin %} — terminé {{ dp.fin }}{% if dp.duree_totale_formatee %} (durée totale : {{ dp.duree_totale_formatee }}){% endif %}{% endif %}
   </p>
   {% if dp.resultats %}
   <ul class="panneau-push__branches">
@@ -91,7 +100,10 @@
   var span = document.getElementById("push-compteur-secondes");
   function actualiserCompteur() {
     if (!span) return;
-    span.textContent = Math.max(0, Math.round((Date.now() - debutMs) / 1000));
+    // Format unifié (issue #135, point 3) — voir `formaterDureeSecondes`
+    // dans base.html, défini dans <head> pour être disponible dès ce
+    // premier appel synchrone.
+    span.textContent = formaterDureeSecondes(Math.max(0, Math.round((Date.now() - debutMs) / 1000)));
   }
   actualiserCompteur();
   setInterval(actualiserCompteur, 1000);
@@ -834,11 +846,14 @@
 
   function afficherOverlaiAction(libelle) {
     var secondes = 0;
-    overlayTexte.textContent = libelle + " en cours... 0s";
+    // Format unifié (issue #135, point 3 — ex-« Ns » de l'issue #49) :
+    // même fonction `formaterDureeSecondes` que le compteur du panneau
+    // « Dernier push » ci-dessus.
+    overlayTexte.textContent = libelle + " en cours... " + formaterDureeSecondes(secondes);
     overlay.hidden = false;
     setInterval(function () {
       secondes += 1;
-      overlayTexte.textContent = libelle + " en cours... " + secondes + "s";
+      overlayTexte.textContent = libelle + " en cours... " + formaterDureeSecondes(secondes);
     }, 1000);
   }
 })();

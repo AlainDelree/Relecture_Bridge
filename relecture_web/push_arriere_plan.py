@@ -33,6 +33,7 @@ une seule fois au lancement de `app.py`.
 """
 
 import json
+import math
 import os
 import re
 import signal
@@ -112,6 +113,112 @@ _VERROU_ECRITURE = threading.Lock()
 
 def _maintenant_iso():
     return datetime.now().isoformat(timespec="seconds")
+
+
+# Format unifié de toute durée liée au push (issue #135, point 3) — un seul
+# point de mise en forme côté Python, utilisé par `app.py` pour préparer
+# l'affichage du panneau « Dernier push » (compteur en cours, durée du
+# dernier push abouti, durée totale d'un push terminé). L'équivalent côté
+# navigateur est `formaterDureeSecondes` dans `base.html` (même algorithme,
+# volontairement dupliqué une seule fois : aucun code n'est partagé entre
+# les deux langages).
+def duree_secondes_valide(valeur):
+    """True si `valeur` est une durée en secondes exploitable (issue #135,
+    point 4 — dégradation prudente) : un nombre (jamais un booléen, qui est
+    une sous-classe de `int` en Python), fini, positif ou nul. Un champ
+    absent (None), une chaîne, NaN/infini, ou une valeur négative sont
+    toutes des formes « aberrantes » à traiter comme « aucune durée
+    connue » par l'appelant — jamais lever d'exception."""
+    return (
+        isinstance(valeur, (int, float))
+        and not isinstance(valeur, bool)
+        and math.isfinite(valeur)
+        and valeur >= 0
+    )
+
+
+def formater_duree(secondes):
+    """Formate une durée en secondes (déjà validée par `duree_secondes_
+    valide` ; toute autre valeur renvoie None plutôt que de lever une
+    exception) dans le format unique retenu pour tout affichage de durée
+    lié au push (issue #135, point 3) : « 45 s » sous la minute, « 1 min
+    05 s » (secondes sur deux chiffres) sous l'heure, « 1 h 02 min 05 s »
+    (minutes ET secondes sur deux chiffres) au-delà."""
+    if not duree_secondes_valide(secondes):
+        return None
+    total = int(round(secondes))
+    if total < 60:
+        return f"{total} s"
+    minutes, secs = divmod(total, 60)
+    if minutes < 60:
+        return f"{minutes} min {secs:02d} s"
+    heures, minutes = divmod(minutes, 60)
+    return f"{heures} h {minutes:02d} min {secs:02d} s"
+
+
+def _duree_depuis_horaires(debut_iso, fin_iso):
+    """Durée en secondes entre deux horodatages ISO (`debut`/`fin` de
+    l'état persistant), ou None si l'un des deux est absent, mal formé, ou
+    si `fin` précède `debut` (horloge système modifiée, fichier
+    corrompu...) — jamais d'exception remontée à l'appelant."""
+    if not debut_iso or not fin_iso:
+        return None
+    try:
+        debut = datetime.fromisoformat(debut_iso)
+        fin = datetime.fromisoformat(fin_iso)
+    except (TypeError, ValueError):
+        return None
+    delta = (fin - debut).total_seconds()
+    return delta if delta >= 0 else None
+
+
+def duree_totale(entree):
+    """Durée totale (`fin` moins `debut`) de `entree`, pour affichage
+    seulement (panneau « Dernier push », fenêtre de résultat globale) —
+    jamais stockée dans l'état persistant. None si `entree` n'est pas
+    terminée, ou si ses horodatages sont absents/incohérents (dégradation
+    prudente, issue #135, point 4)."""
+    if not isinstance(entree, dict):
+        return None
+    return _duree_depuis_horaires(entree.get("debut"), entree.get("fin"))
+
+
+def duree_dernier_push_abouti(entree):
+    """Durée (en secondes) du dernier push ABOUTI connu pour le projet de
+    `entree`, telle que conservée par le champ `duree_dernier_push_abouti_s`
+    — déjà validée (issue #135, point 4) : None si absente, non numérique,
+    négative ou aberrante (fichier d'état antérieur à cette issue, ou
+    modifié à la main). Ne lève jamais d'exception."""
+    if not isinstance(entree, dict):
+        return None
+    valeur = entree.get("duree_dernier_push_abouti_s")
+    return valeur if duree_secondes_valide(valeur) else None
+
+
+def _duree_dernier_push_abouti_reportee(ancienne_entree):
+    """Valeur à écrire dans `duree_dernier_push_abouti_s` de la NOUVELLE
+    entrée, au lancement d'un push, avant que `ancienne_entree` ne soit
+    remplacée (issue #135, point 1) :
+
+    - si `ancienne_entree` est elle-même un push abouti (`etat ==
+      "pousse"`), calculée à partir de ses propres horodatages
+      début/fin ;
+    - sinon (refus, interruption, indétermination, ou aucune entrée),
+      reportée telle quelle depuis la valeur déjà conservée par
+      `ancienne_entree`, si elle en a une.
+
+    Un refus/une interruption/un état indéterminé ne remplacent JAMAIS
+    cette valeur par leur propre durée : un push refusé s'arrête souvent
+    tôt, sa durée donnerait une fausse idée du temps normal — ils se
+    contentent de faire suivre la dernière valeur connue. Retourne None si
+    rien d'exploitable (premier push du projet, ancien fichier d'état sans
+    ce champ, valeur devenue aberrante...) — jamais d'exception."""
+    if not isinstance(ancienne_entree, dict):
+        return None
+    if ancienne_entree.get("etat") == "pousse":
+        duree = _duree_depuis_horaires(ancienne_entree.get("debut"), ancienne_entree.get("fin"))
+        return duree if duree_secondes_valide(duree) else None
+    return duree_dernier_push_abouti(ancienne_entree)
 
 
 def _lire_etat_brut(chemin_etat):
@@ -286,8 +393,12 @@ def entree_affichable(nom_projet, chemin_etat=None):
 
 # Champs exposés par `entree_pour_copie` (issue #132, point 5) à la route
 # dédiée de lecture seule `GET /push/<nom_projet>/sortie_pousse` — jamais
-# `repertoire` ni `pid`, même restriction que `_CHAMPS_ETAT_PUBLIC`.
-_CHAMPS_COPIE_PUBLIC = ("etat", "sortie", "fin", "branches")
+# `repertoire` ni `pid`, même restriction que `_CHAMPS_ETAT_PUBLIC`. `debut`
+# ajouté par l'issue #135, point 3, pour que la fenêtre de résultat globale
+# puisse afficher la durée totale d'un succès (déjà exposé par
+# `_CHAMPS_ETAT_PUBLIC` pour les autres états) — sans effet sur le reste de
+# cette route ni sur son principe (lecture seule, jamais `repertoire`/`pid`).
+_CHAMPS_COPIE_PUBLIC = ("etat", "sortie", "fin", "branches", "debut")
 
 
 def entree_pour_copie(nom_projet, chemin_etat=None):
@@ -339,6 +450,14 @@ def entete_copie(nom_projet, entree):
     fin = entree.get("fin")
     if fin:
         ligne += f" — terminé {fin}"
+        # Durée totale (issue #135, point 3) : seulement si `debut` est
+        # aussi disponible (absent pour un ancien fichier d'état, ou pour
+        # une entrée construite à la main sans ce champ) — jamais d'erreur
+        # sinon, simplement pas de durée affichée (`duree_totale` dégrade
+        # déjà vers None).
+        duree = formater_duree(duree_totale(entree))
+        if duree:
+            ligne += f" (durée totale : {duree})"
     return ligne
 
 
@@ -485,10 +604,15 @@ def demarrer_push_arriere_plan(repertoire, nom_projet, branches, chemin_etat=Non
         etat = _lire_etat_brut(chemin)
         if (etat.get(nom_projet) or {}).get("etat") == "en_cours":
             return False, "❌ Un push est déjà en cours sur ce projet — attendez qu'il se termine avant d'en relancer un."
+        # Report de la durée du dernier push ABOUTI (issue #135, point 1),
+        # calculée/reportée depuis l'entrée qui va être remplacée AVANT ce
+        # remplacement — voir `_duree_dernier_push_abouti_reportee`.
+        duree_dernier_push_abouti_s = _duree_dernier_push_abouti_reportee(etat.get(nom_projet))
         etat[nom_projet] = {
             "etat": "en_cours", "branches": list(branches), "repertoire": repertoire,
             "debut": _maintenant_iso(), "fin": None, "sortie": "", "vu": False,
             "pid": None, "resultats": {},
+            "duree_dernier_push_abouti_s": duree_dernier_push_abouti_s,
         }
         ecrit = _ecrire_etat_brut(etat, chemin)
 

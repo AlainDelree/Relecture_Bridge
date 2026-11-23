@@ -1337,6 +1337,20 @@ def projet_route(nom_projet):
         projet["dernier_push"]["contenu_copie"] = push_arriere_plan.contenu_copie(
             nom_projet, projet["dernier_push"]
         )
+    # Durées déjà mises en forme (issue #135, points 2 et 3) : calculées ici
+    # plutôt que dans le gabarit, même principe que `contenu_copie`
+    # ci-dessus — affichage seulement, jamais écrit dans l'état persistant.
+    # `duree_dernier_push_abouti_formatee` reste None (donc « aucune durée
+    # précédente connue » côté gabarit) pour tout fichier d'état antérieur à
+    # cette issue, ou toute valeur devenue aberrante — dégradation prudente,
+    # jamais d'exception ici.
+    if projet["dernier_push"]:
+        projet["dernier_push"]["duree_dernier_push_abouti_formatee"] = push_arriere_plan.formater_duree(
+            push_arriere_plan.duree_dernier_push_abouti(projet["dernier_push"])
+        )
+        projet["dernier_push"]["duree_totale_formatee"] = push_arriere_plan.formater_duree(
+            push_arriere_plan.duree_totale(projet["dernier_push"])
+        )
     # Symbole « crochet pre-push » à côté du nom du projet (issue #129) :
     # `equipe_hook_pre_push` réutilisée telle quelle pour le cas actif (même
     # détection que celle qui fait basculer le push en arrière-plan, jamais

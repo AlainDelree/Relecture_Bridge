@@ -1542,20 +1542,24 @@ plafonnée à `MAX_LIGNES_SORTIE_PUSH` = 60 lignes ET
 secrets » plus bas), `vu` (bool, voir « Vu » ci-dessous), `masque` (bool,
 optionnel, issue #127 — voir « Affichage sur la page du projet » plus
 bas, sans effet ailleurs), `pid` (celui du process git, donc du groupe de
-processus, tant qu'il tourne — None sinon), et `resultats` (détail par
-branche, même forme que `git_info.verifier_push_apres_timeout`). Écrit au
-lancement (`etat = "en_cours"`, qui repart toujours sans `masque`) et à la
-fin du thread ; relu à chaque affichage de la page projet
-(`push_arriere_plan.entree_affichable`), jamais mis en cache. Écriture
-atomique (fichier temporaire puis `os.replace`), pour qu'un lecteur
-concurrent ne voie jamais un JSON à moitié écrit. **Fichier absent ou
-illisible (JSON corrompu, ou contenu qui n'est pas un objet) : traité
-comme vide, sans erreur affichée** — dégradation systématique, même
-principe que `bruit_projets.log`/`decisions_fichiers_ignores.log`. Un
-fichier existant d'avant l'issue #127 (sans le champ `masque`) continue à
-s'afficher sans erreur — ce champ n'est jamais obligatoire. **Une écriture
-impossible (dossier en lecture seule, disque plein...) ne bloque jamais le
-push lui-même** (garde-fou explicite de l'issue) : le push démarre malgré
+processus, tant qu'il tourne — None sinon), `resultats` (détail par
+branche, même forme que `git_info.verifier_push_apres_timeout`), et
+`duree_dernier_push_abouti_s` (nombre de secondes, optionnel, issue #135 —
+voir « Durée du dernier push abouti et format unifié des durées » à la
+fin de cette section). Écrit au lancement (`etat = "en_cours"`, qui
+repart toujours sans `masque`) et à la fin du thread ; relu à chaque
+affichage de la page projet (`push_arriere_plan.entree_affichable`),
+jamais mis en cache. Écriture atomique (fichier temporaire puis
+`os.replace`), pour qu'un lecteur concurrent ne voie jamais un JSON à
+moitié écrit. **Fichier absent ou illisible (JSON corrompu, ou contenu
+qui n'est pas un objet) : traité comme vide, sans erreur affichée** —
+dégradation systématique, même principe que `bruit_projets.log`/
+`decisions_fichiers_ignores.log`. Un fichier existant d'avant l'issue
+#127 (sans le champ `masque`) ou d'avant l'issue #135 (sans le champ
+`duree_dernier_push_abouti_s`) continue à s'afficher sans erreur — ces
+deux champs ne sont jamais obligatoires. **Une écriture impossible
+(dossier en lecture seule, disque plein...) ne bloque jamais le push
+lui-même** (garde-fou explicite de l'issue) : le push démarre malgré
 tout, avec un message flash d'avertissement signalant que son résultat ne
 sera pas affiché.
 
@@ -1581,13 +1585,19 @@ Refusé / ⚠️ Interrompu / ❓ Indéterminé), les branches concernées, les
 horaires de début/fin, le détail par branche quand disponible, et — pour
 un refus/interrompu/indéterminé — la fin de la sortie du crochet et de
 git directement (`<pre>`, jamais repliée), affichage **inchangé par
-l'issue #127**. Pendant l'exécution : un compteur de secondes écoulées
-calculé côté navigateur (`Date.now()` moins l'horodatage de début) et un
-rafraîchissement automatique léger — un simple rechargement de la page
-toutes les 4 secondes, jamais d'appel réseau supplémentaire ni d'API
-JSON, cohérent avec le reste de cette page — pour relire l'état réel une
-fois le push terminé ; rien de plus n'est affiché pendant cette phase. Le
-bouton « Vu » (`POST /projet/<nom>/push/vu`, `push_arriere_plan.
+l'issue #127**. Pendant l'exécution : un compteur de durée écoulée
+calculé côté navigateur (`Date.now()` moins l'horodatage de début, mis en
+forme par `formaterDureeSecondes` — voir « Durée du dernier push abouti
+et format unifié des durées » à la fin de cette section), juste à côté de
+la durée du dernier push ABOUTI de ce projet si elle est connue (issue
+#135, point 2 — même section), et un rafraîchissement automatique léger —
+un simple rechargement de la page toutes les 4 secondes, jamais d'appel
+réseau supplémentaire ni d'API JSON, cohérent avec le reste de cette page
+— pour relire l'état réel une fois le push terminé ; rien de plus n'est
+affiché pendant cette phase. Une fois le push terminé, la ligne des
+horaires affiche aussi la durée totale (`fin` moins `debut`, même format),
+pour tout état terminé — en plus des horodatages bruts, jamais à leur
+place. Le bouton « Vu » (`POST /projet/<nom>/push/vu`, `push_arriere_plan.
 marquer_vu` — ne change que le champ `vu`, jamais `etat` : un refus déjà
 affiché reste un refus) fait disparaître le panneau de cette page dès le
 prochain affichage ; l'entrée elle-même reste dans le fichier d'état (non
@@ -1930,3 +1940,95 @@ crochet, qui bloquerait sinon tous les vrais pushes suivants. Le crochet
 refuse avant tout envoi réseau, donc rien ne part sur GitHub pendant cet
 essai — mais ne jamais fusionner la branche de test dans la branche
 principale (cas vécu).
+
+### Durée du dernier push abouti et format unifié des durées (issue #135)
+
+Contexte : pendant un push en arrière-plan, Alain voit un compteur de
+secondes écoulées (voir plus haut), mais n'a aucun repère pour juger si
+l'attente en cours est normale — il faudrait pour ça se souvenir de la
+durée du push précédent, consultée (si on y a pensé) AVANT de relancer.
+De plus, ce compteur était en secondes seules, alors que les horodatages
+`debut`/`fin` affichés pour un push terminé obligent à convertir de tête
+pour en déduire une durée. Cette issue ajoute un repère persistant et
+unifie le format de toute durée affichée dans le contexte du push.
+
+**Champ conservé dans l'état persistant
+(`duree_dernier_push_abouti_s`, nombre de secondes, optionnel) :** au
+lancement d'un nouveau push (`push_arriere_plan.demarrer_push_arriere_
+plan`), AVANT que l'entrée existante du projet ne soit remplacée par la
+nouvelle entrée `en_cours`, sa valeur est calculée pour la nouvelle entrée
+(`_duree_dernier_push_abouti_reportee`) :
+- si l'entrée qui va être remplacée est elle-même un push ABOUTI (`etat
+  == "pousse"`), la durée est calculée à partir de ses propres
+  horodatages `debut`/`fin` ;
+- sinon (refus, interruption, état indéterminé, ou aucune entrée), la
+  valeur déjà conservée par cette entrée est simplement reportée telle
+  quelle dans la nouvelle, si elle en a une.
+
+**Règle volontaire : seul un push ABOUTI met à jour cette valeur.** Un
+refus, une interruption (délai dépassé ou redémarrage de relecture_web) ou
+un état indéterminé ne la remplacent JAMAIS par leur propre durée — un
+push refusé s'arrête souvent tôt (le crochet ou git rejette vite), sa
+durée donnerait une fausse idée du temps normal d'un push qui va jusqu'au
+bout. Cette valeur n'est donc JAMAIS écrite à la fin du thread (seuls
+`etat`/`fin`/`sortie`/`pid`/`resultats`/`vu` le sont, voir plus haut) —
+seulement reportée/recalculée au lancement du push SUIVANT.
+
+**Affichage dans le panneau « Dernier push » :** pendant l'exécution
+(`etat == "en_cours"`), juste à côté du compteur en cours — « durée du
+dernier push abouti : 1 min 23 s », ou « aucune durée précédente connue »
+si rien d'exploitable n'est connu (premier push du projet, ancien fichier
+d'état antérieur à cette issue, ou valeur devenue aberrante). Une
+info-bulle précise explicitement qu'il s'agit de la durée TOTALE du push
+(crochet de tests compris), jamais du seul crochet — le moteur ne mesure
+de toute façon que le total (`fin` moins `debut`), l'affichage ne doit
+donc jamais laisser croire à une mesure plus fine qui n'existe pas. Une
+fois le push terminé, la ligne des horaires affiche de la même façon la
+durée totale de CE push (`push_arriere_plan.duree_totale`, calculée depuis
+ses propres `debut`/`fin`) à côté des horodatages bruts. Même durée totale
+affichée dans la fenêtre de résultat globale (`#modal-resultat-push`,
+`base.html`) pour tout état où `debut`/`fin` sont disponibles — y compris
+un succès, la route dédiée `GET /push/<nom_projet>/sortie_pousse`
+exposant désormais aussi `debut` (en plus de `etat`/`sortie`/`fin`/
+`branches` depuis l'issue #132) pour ce seul usage d'affichage — et dans
+le texte copié par le bouton « Copier » (`push_arriere_plan.entete_
+copie`/`contenu_copie`).
+
+**Dégradation prudente (même principe que le reste de l'état persistant,
+issue #122 point 4) :** `push_arriere_plan.duree_secondes_valide` rejette
+tout champ absent, non numérique (y compris une chaîne), booléen (sous-
+classe de `int` en Python, explicitement exclu), négatif, ou NaN/infini —
+traité comme « aucune durée connue », jamais d'exception, jamais d'erreur
+affichée. Un fichier d'état antérieur à cette issue (sans le champ) ou
+modifié à la main avec une valeur aberrante continue de s'afficher
+normalement. Comme pour `masque` (issue #127), ce champ n'entre dans
+aucun des champs exposés par `etats_a_signaler`/`_CHAMPS_ETAT_PUBLIC` :
+aucun effet sur la route de sondage global (`GET /push/etat`) ni sur la
+barre latérale, qui n'ont jamais besoin de ce repère.
+
+**Format unifié de toute durée liée au push** — un seul point de mise en
+forme par langage, réutilisé partout plutôt qu'une mise en forme
+dupliquée à chaque endroit :
+- Python : `push_arriere_plan.formater_duree(secondes)`, appelé depuis
+  `app.py` pour préparer l'affichage (jamais directement dans les
+  gabarits) — retourne None pour toute valeur invalide (voir dégradation
+  prudente ci-dessus).
+- JavaScript : `formaterDureeSecondes(secondes)`, définie dans `<head>`
+  de `base.html` (avant tout script de page, pour qu'un premier appel
+  synchrone la trouve toujours déjà chargée) — utilisée par le compteur en
+  cours du panneau « Dernier push », par l'indicateur « ... en cours...
+  Ns » du push synchrone des projets sans crochet (issue #49, désormais
+  dans ce même format), et par la fenêtre de résultat globale.
+
+Le format lui-même, identique dans les deux langages : sous la minute,
+« 45 s » ; à partir d'une minute, « 1 min 05 s » (secondes toujours sur
+deux chiffres) ; à partir d'une heure, « 1 h 02 min 05 s » (minutes ET
+secondes sur deux chiffres). Le compteur en cours du panneau reste mis à
+jour chaque seconde, dans ce même format.
+
+**Hors périmètre, inchangé par cette issue :** le moteur du push lui-même
+(délai, groupe de processus, verrou du projet, nettoyage automatique), les
+cinq états et leurs libellés, les données du sondage global et la barre
+latérale (voir ci-dessus), toute barre de progression ou estimation du
+temps restant (ce champ est une seule durée de référence, jamais une
+projection), et toutes les autres actions.

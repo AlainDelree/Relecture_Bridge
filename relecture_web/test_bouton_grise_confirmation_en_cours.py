@@ -157,9 +157,11 @@ class ScriptCommunGrisageTestCase(BaseProjetLocalTestCase):
     def test_indicateur_ns_existant_de_push_merger_non_retire(self):
         # Garde-fou de non-régression : l'indicateur "... en cours... Ns"
         # de Push/Merger (issue #49) doit rester intact, jamais remplacé
-        # par ce grisage.
+        # par ce grisage. Format unifié depuis l'issue #135, point 3 — via
+        # `formaterDureeSecondes` plutôt que la simple concaténation
+        # "Ns" d'avant cette issue.
         texte = self._texte_page_projet()
-        self.assertIn('overlayTexte.textContent = libelle + " en cours... " + secondes + "s";', texte)
+        self.assertIn('overlayTexte.textContent = libelle + " en cours... " + formaterDureeSecondes(secondes);', texte)
 
 
 class PageFichiersIgnoresBoutonDeclencheurTestCase(BaseProjetLocalTestCase):

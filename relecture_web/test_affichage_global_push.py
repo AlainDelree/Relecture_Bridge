@@ -226,24 +226,27 @@ class AcquittementGlobalTestCase(BaseAffichageGlobalTestCase):
 class RouteSortiePousseTestCase(BaseAffichageGlobalTestCase):
     """`GET /push/<nom_projet>/sortie_pousse` (issue #132, point 5) :
     lecture seule, interrogée par la fenêtre de résultat globale quand elle
-    détecte un succès sans sortie reçue par le sondage habituel. Ne
-    renvoie que `etat`/`sortie`/`fin`/`branches`, jamais `repertoire` ni
-    `pid`, et ne modifie jamais l'entrée."""
+    détecte un succès sans sortie reçue par le sondage habituel. Ne renvoie
+    que `etat`/`sortie`/`fin`/`branches`/`debut` (`debut` ajouté par
+    l'issue #135, point 3, pour que cette fenêtre puisse y afficher la
+    durée totale d'un succès), jamais `repertoire` ni `pid`, et ne modifie
+    jamais l'entrée."""
 
     def test_sortie_renvoyee_pour_un_push_abouti(self):
         self._ecrire_entree(
             "projet_a", etat="pousse", branches=["main", "dev"],
-            fin="2026-11-05T10:05:00", sortie="3 tests réussis", vu=True,
+            debut="2026-11-05T10:00:00", fin="2026-11-05T10:05:00", sortie="3 tests réussis", vu=True,
         )
         donnees = self.client.get("/push/projet_a/sortie_pousse").get_json()
         self.assertEqual(donnees, {
-            "etat": "pousse", "sortie": "3 tests réussis", "fin": "2026-11-05T10:05:00", "branches": ["main", "dev"],
+            "etat": "pousse", "sortie": "3 tests réussis", "fin": "2026-11-05T10:05:00",
+            "branches": ["main", "dev"], "debut": "2026-11-05T10:00:00",
         })
 
     def test_champs_vides_si_etat_autre_que_pousse(self):
         self._ecrire_entree("projet_a", etat="refuse", fin="2026-11-03T10:05:00", sortie="ÉCHEC", vu=False)
         donnees = self.client.get("/push/projet_a/sortie_pousse").get_json()
-        self.assertEqual(donnees, {"etat": None, "sortie": None, "fin": None, "branches": None})
+        self.assertEqual(donnees, {"etat": None, "sortie": None, "fin": None, "branches": None, "debut": None})
 
     def test_champs_vides_si_push_en_cours(self):
         self._ecrire_entree("projet_a", etat="en_cours", vu=False)
@@ -252,7 +255,7 @@ class RouteSortiePousseTestCase(BaseAffichageGlobalTestCase):
 
     def test_champs_vides_si_projet_inconnu(self):
         donnees = self.client.get("/push/projet_inconnu/sortie_pousse").get_json()
-        self.assertEqual(donnees, {"etat": None, "sortie": None, "fin": None, "branches": None})
+        self.assertEqual(donnees, {"etat": None, "sortie": None, "fin": None, "branches": None, "debut": None})
 
     def test_pid_et_repertoire_jamais_exposes(self):
         self._ecrire_entree(

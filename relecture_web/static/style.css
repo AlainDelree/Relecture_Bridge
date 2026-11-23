@@ -901,6 +901,11 @@ pre.brut {
 .panneau-push--interrompu { border-left-color: #a35a00; }
 .panneau-push--indetermine { border-left-color: #888; }
 .panneau-push__resume { margin: 0.2rem 0; font-weight: 600; }
+/* Durée du dernier push abouti (issue #135, points 1 et 2), affichée à
+   côté du compteur en cours — poids normal, pour se distinguer du reste
+   du résumé (`.panneau-push__resume`, en gras) sans pour autant être aussi
+   discrète que `.statut`. */
+.panneau-push__duree-precedente { font-weight: 400; color: #555; }
 .panneau-push__horaires { margin: 0.1rem 0; }
 .panneau-push__branches { list-style: none; padding: 0; margin: 0.3rem 0; }
 .panneau-push__sortie-titre { margin: 0.5rem 0 0.2rem 0; font-weight: 600; }
@@ -1207,6 +1212,10 @@ pre.brut {
 .modal-resultat-push__panneau--succes .modal-resultat-push__titre { color: #1e7b34; }
 .modal-resultat-push__panneau--echec .modal-resultat-push__titre { color: #a33; }
 .modal-resultat-push__projet { margin: 0 0 0.6rem 0; font-weight: 600; color: #333; }
+/* Durée totale du push (issue #135, point 3) — même style `.statut`
+   (texte gris, italique) que `.panneau-push__horaires`, marge basse un peu
+   plus large pour la respirer avant le bloc de sortie. */
+.modal-resultat-push__duree { margin-bottom: 0.6rem; }
 .modal-resultat-push__sortie {
   background: #f6f6f6;
   border: 1px solid #ddd;

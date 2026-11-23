@@ -6,6 +6,26 @@
 <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script>
+// Format unifié de toute durée liée au push (issue #135, point 3) — un
+// seul point de mise en forme côté navigateur, équivalent de
+// `push_arriere_plan.formater_duree` côté Python (même algorithme, voir ce
+// module ; aucun code n'est partagé entre les deux langages). Défini ici,
+// dans <head>, avant tout script de page (compteur du panneau « Dernier
+// push », overlay « ... en cours... Ns » du push synchrone, fenêtre de
+// résultat globale) : un appel synchrone immédiat au premier affichage
+// doit toujours le trouver déjà chargé.
+function formaterDureeSecondes(secondes) {
+  var total = Math.max(0, Math.round(secondes));
+  if (total < 60) return total + " s";
+  var minutes = Math.floor(total / 60);
+  var secs = total % 60;
+  if (minutes < 60) return minutes + " min " + String(secs).padStart(2, "0") + " s";
+  var heures = Math.floor(minutes / 60);
+  minutes = minutes % 60;
+  return heures + " h " + String(minutes).padStart(2, "0") + " min " + String(secs).padStart(2, "0") + " s";
+}
+</script>
 </head>
 <body>
 <div class="mise-en-page">
@@ -62,6 +82,7 @@
   <div class="modal-resultat-push__panneau" role="alertdialog" aria-modal="true" aria-labelledby="modal-resultat-push-titre">
     <p class="modal-resultat-push__titre" id="modal-resultat-push-titre"></p>
     <p class="modal-resultat-push__projet" id="modal-resultat-push-projet"></p>
+    <p class="modal-resultat-push__duree statut" id="modal-resultat-push-duree" hidden></p>
     <pre class="modal-resultat-push__sortie" id="modal-resultat-push-sortie" hidden></pre>
     <div class="modal-resultat-push__boutons">
       <button type="button" class="bouton-copier bouton-copier--action" id="modal-resultat-push-copier"
@@ -409,11 +430,29 @@ window.addEventListener("pageshow", function () {
     pousse: "✅ Poussé", refuse: "❌ Refusé", interrompu: "⚠️ Interrompu", indetermine: "❓ Indéterminé",
   };
 
+  // Durée totale d'un push terminé (issue #135, point 3), calculée côté
+  // navigateur depuis `debut`/`fin` — None si l'un des deux est absent ou
+  // incohérent (dégradation prudente, jamais d'exception) : même donnée
+  // que `push_arriere_plan.duree_totale` côté Python, mais aucun appel
+  // réseau supplémentaire ici, ces champs étant déjà fournis par le
+  // sondage (`entree`) ou par `/push/<nom>/sortie_pousse` (`donnees`).
+  function dureeFormateePush(entree) {
+    if (!entree || !entree.debut || !entree.fin) return null;
+    var debutMs = new Date(entree.debut).getTime();
+    var finMs = new Date(entree.fin).getTime();
+    if (!isFinite(debutMs) || !isFinite(finMs) || finMs < debutMs) return null;
+    return formaterDureeSecondes((finMs - debutMs) / 1000);
+  }
+
   function construireContenuCopiePush(nom, entree) {
     var libelle = LIBELLES_ETAT_COPIE_PUSH[entree.etat] || entree.etat || "?";
     var ligne = "Projet : " + nom + " — " + libelle;
     if (entree.branches && entree.branches.length) ligne += " — branche(s) : " + entree.branches.join(", ");
-    if (entree.fin) ligne += " — terminé " + entree.fin;
+    if (entree.fin) {
+      ligne += " — terminé " + entree.fin;
+      var duree = dureeFormateePush(entree);
+      if (duree) ligne += " (durée totale : " + duree + ")";
+    }
     return ligne + "\n\n" + (entree.sortie || "");
   }
 
@@ -422,6 +461,7 @@ window.addEventListener("pageshow", function () {
     var panneau = modal.querySelector(".modal-resultat-push__panneau");
     var titre = document.getElementById("modal-resultat-push-titre");
     var projetEl = document.getElementById("modal-resultat-push-projet");
+    var dureeEl = document.getElementById("modal-resultat-push-duree");
     var sortie = document.getElementById("modal-resultat-push-sortie");
     var boutonFermer = document.getElementById("modal-resultat-push-fermer");
     var boutonVu = document.getElementById("modal-resultat-push-vu");
@@ -451,6 +491,21 @@ window.addEventListener("pageshow", function () {
       }
     }
 
+    // Durée totale du push (issue #135, point 2 — précise bien « totale »,
+    // jamais « du seul crochet », le moteur ne mesurant de toute façon que
+    // le total) : absente/masquée si `debut`/`fin` ne sont pas (encore)
+    // disponibles, jamais d'erreur affichée.
+    function appliquerDuree(entree) {
+      var duree = dureeFormateePush(entree);
+      if (duree) {
+        dureeEl.textContent = "Durée totale du push (tests du crochet compris) : " + duree;
+        dureeEl.hidden = false;
+      } else {
+        dureeEl.textContent = "";
+        dureeEl.hidden = true;
+      }
+    }
+
     if (estSucces) {
       // Issue #132, point 5 : un succès détecté par la disparition d'une
       // entrée « en_cours » n'a jamais de sortie dans `item.entree`
@@ -458,17 +513,19 @@ window.addEventListener("pageshow", function () {
       // lecture seule, pour CE seul projet, à l'ouverture de cette seule
       // fenêtre ; jamais ajoutée au sondage global (`sonderEtatPush`).
       appliquerSortie(null);
+      appliquerDuree(null);
       fetch("/push/" + encodeURIComponent(item.nom) + "/sortie_pousse", { credentials: "same-origin" })
         .then(function (reponse) { if (!reponse.ok) throw new Error("http " + reponse.status); return reponse.json(); })
         .then(function (donnees) {
           // La fenêtre peut avoir déjà été fermée/remplacée par une autre
           // avant la réponse (file de popups) — n'applique alors plus rien
           // à ce bouton, pour ne jamais écraser l'état d'un AUTRE résultat.
-          if (popupPushActif === item) appliquerSortie(donnees);
+          if (popupPushActif === item) { appliquerSortie(donnees); appliquerDuree(donnees); }
         })
         .catch(function () { /* reste sans sortie ni bouton Copier, rien d'autre ne change */ });
     } else {
       appliquerSortie(item.entree);
+      appliquerDuree(item.entree);
     }
 
     function fermerCeResultat() {
