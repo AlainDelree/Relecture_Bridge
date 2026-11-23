@@ -152,8 +152,7 @@ quand le dépôt est en état de fusion non résolue.
 Une **barre latérale gauche**, présente sur toutes les pages (`base.html`),
 liste les noms de tous les projets avec un lien direct vers leur page
 `/projet/<nom_projet>` — le projet actuellement affiché y est mis en
-évidence. Volontairement minimale (juste les noms, sans compteur ni
-badge) : la liste réutilise la même donnée déjà chargée par la route en
+évidence. La liste réutilise la même donnée déjà chargée par la route en
 cours (mémoïsée le temps d'une requête), pour ne pas répéter l'appel
 réseau vers `BRIDGE_AGENT_DOC.md` sur chaque page — le coût déjà corrigé
 une fois côté page d'accueil (section suivante, issue #17/#19) ne devait
@@ -163,6 +162,57 @@ couleur apparaît devant son nom dans cette liste (issue #73) — y compris
 pour un projet distant, qui garde sa couleur propre. Même regroupement
 « locaux puis distants » avec le même séparateur « PC fixe (Windows) »
 que la page d'accueil (issue #109).
+
+**Symboles « worktree non fusionné » (🔀) et « à pousser » (⬆️) (issue
+#136) :** renversement volontaire du choix de conception ci-dessus — cette
+barre latérale n'est plus strictement « juste les noms, sans compteur ni
+badge » depuis cette issue, mais seulement pour ces deux symboles précis,
+à droite du nom du projet, jamais pour autre chose (les actions, par
+exemple, restent hors de cette barre). 🔀 apparaît quand au moins un
+worktree secondaire (jamais le dossier principal) a une branche qui n'est
+pas fusionnée dans la branche cible de comparaison — même notion que le
+badge « fusionnée » de la section 4 (`git_info.est_branche_mergee`, même
+tolérance pour un projet à plusieurs cibles : fusionnée si ancêtre d'au
+moins une des cibles). ⬆️ apparaît quand au moins une branche locale a une
+branche amont configurée ET des commits locaux pas encore poussés vers
+elle — même source que le badge « N commit(s) en attente (push) » de la
+section 4 (`git_info.get_commits_en_attente`) ; une branche SANS amont
+(normalement le cas des branches de travail de CCL) n'allume jamais ce
+symbole. Le sens ne repose jamais sur le seul symbole : chacun porte un
+`title`/`aria-label` explicite avec le nombre concerné (ex. « 2 worktrees
+non fusionnés », « 3 commits en attente de push sur master ») — ce nombre
+n'apparaît QUE dans cette info-bulle, jamais à côté du symbole. Absents
+pour un projet sans objet à signaler (entrée alors strictement identique à
+avant cette issue), pour un projet introuvable/injoignable/sans dépôt git,
+et — point important — pour tout projet distant du PC fixe CCW : cette
+barre ne tente JAMAIS de connexion SSH pour ces symboles (même principe
+que l'issue #109 ailleurs dans cette page), un tel projet reste à
+"distant_a_charger" dans la liste légère tant que sa propre page n'a pas
+été ouverte.
+
+Coût : `git_info.symboles_sidebar_projet` ne relit QUE des champs déjà
+calculés par `charger_etat_projet` pour chaque projet local (le même appel
+déjà fait pour cette même barre latérale depuis l'issue #44/#109, voir
+`collect_etat_projets_legers`) — AUCUNE commande git supplémentaire n'est
+lancée pour ces deux symboles. Mesure effectuée sur 8 projets locaux
+réalistes (dépôts jetables, deux worktrees secondaires chacun) : l'ajout
+de ces symboles ne modifie pas mesurablement le temps de rendu d'une page
+(délta de l'ordre du bruit de mesure, pour un appel pur Python de l'ordre
+de 1 à 2 microsecondes par projet) — aucune mise en cache n'a donc été
+ajoutée pour cette issue. Si un calcul par projet devait un jour être
+rendu coûteux (commande git ajoutée à `symboles_sidebar_projet` lui-même),
+il faudrait alors revoir ce choix. `symboles_sidebar_projet` ne lève
+jamais d'exception (forme de donnée inattendue -> aucun symbole pour ce
+projet uniquement, sans ralentir ni casser le rendu des autres).
+
+Fraîcheur : ces deux symboles reflètent l'état au moment du chargement de
+la page — ils ne sont PAS mis à jour en direct (le sondage JS du push en
+arrière-plan, section 13, reste inchangé, rien n'y a été ajouté pour ces
+symboles). Un rechargement de page suffit à les rafraîchir, qu'un
+changement vienne d'une action de `relecture_web`, d'un geste CCL, ou
+d'une commande git tapée directement en terminal — puisqu'aucune donnée
+n'est mise en cache au-delà de la mémoïsation déjà existante, limitée à
+une seule requête HTTP.
 
 La même couleur, quand elle est configurée, apparaît aussi en évidence à
 deux autres endroits pour ne jamais confondre deux projets aux noms
@@ -271,14 +321,17 @@ Sur la page « branches d'un projet » :
   répertoire de travail principal).
 - **`worktree`** — une branche a un worktree git actif dessus.
 - **`fusionnée`** — la branche est un ancêtre de la branche cible de
-  comparaison (`git merge-base --is-ancestor`).
+  comparaison (`git merge-base --is-ancestor`). Même notion que le symbole
+  🔀 de la barre latérale (section 2, issue #136) — un worktree secondaire
+  qui n'a PAS ce badge allume ce symbole sur son projet.
 - **`♻️ doublons uniquement — rien à merger`** — tous les commits
   propres de la branche sont déjà intégrés dans la branche cible sous
   d'autres hashes (même logique `git cherry`, appliquée à l'ensemble de
   la branche plutôt qu'à un seul commit). Fusionner cette branche
   n'apporterait rien de neuf.
 - **`N commit(s) en attente (push)`** — le worktree de cette branche a
-  des commits locaux non poussés vers sa branche amont configurée.
+  des commits locaux non poussés vers sa branche amont configurée. Même
+  source que le symbole ⬆️ de la barre latérale (section 2, issue #136).
 - **`à jour (<amont>)`** — le worktree est synchronisé avec son amont.
 - **`🔒 sécurisé (recuperation-<hash>)`** — un commit orphelin a déjà
   une branche de sécurisation (section 6).

@@ -41,6 +41,12 @@ function formaterDureeSecondes(secondes) {
            class="barre-laterale__lien{{ ' barre-laterale__lien--actif' if p.nom == nom_projet_actif else '' }}">
           {% if p.couleur %}<span class="pastille-couleur" style="background:{{ p.couleur }};"></span>{% endif %}
           {{ p.nom }}
+          {% if p.symboles and p.symboles.worktree_non_fusionne %}
+          <span class="symbole-sidebar-etat" aria-label="{{ p.symboles.worktree_non_fusionne.titre }}" title="{{ p.symboles.worktree_non_fusionne.titre }}">🔀</span>
+          {% endif %}
+          {% if p.symboles and p.symboles.a_pousser %}
+          <span class="symbole-sidebar-etat" aria-label="{{ p.symboles.a_pousser.titre }}" title="{{ p.symboles.a_pousser.titre }}">⬆️</span>
+          {% endif %}
           {% if p.push and p.push.etat == "en_cours" %}
           <span class="indicateur-push-en-cours" aria-hidden="true" title="Push en cours…"></span>
           {% endif %}

@@ -93,6 +93,7 @@ from git_info import (
     supprimer_branche_recuperation,
     supprimer_worktree,
     supprimer_worktree_force,
+    symboles_sidebar_projet,
     verifier_finalisation_merge_apres_timeout,
     verifier_merge_apres_timeout,
     verifier_push_apres_timeout,
@@ -736,7 +737,16 @@ def injecter_barre_laterale():
     chaque page avant même que le JS de sondage n'ait eu le temps de
     tourner — réutilise `push_arriere_plan.etats_a_signaler` (une seule
     lecture du fichier d'état pour tous les projets de la barre), même
-    filtre que la route `/push/etat`."""
+    filtre que la route `/push/etat`.
+
+    Symboles « worktree non fusionné » / « à pousser » (issue #136) :
+    réutilise `git_info.symboles_sidebar_projet`, qui ne relit que des
+    champs déjà calculés par `_charger_projets()` ci-dessus (zéro commande
+    git supplémentaire) — seulement pour un projet local chargé avec
+    succès (`statut == "ok"` ; un projet distant du PC fixe CCW reste à
+    "distant_a_charger" dans cette liste légère, jamais chargé en entier
+    ici, voir `collect_etat_projets_legers`, donc jamais aucun symbole ni
+    connexion SSH pour lui depuis cette barre)."""
     projets, _erreur = _charger_projets()
     projets = _grouper_locaux_puis_distants(projets)
     etats_push = push_arriere_plan.etats_a_signaler()
@@ -749,6 +759,9 @@ def injecter_barre_laterale():
                 "distant": projet.get("distant", False),
                 "premier_distant": projet.get("premier_distant", False),
                 "push": etats_push.get(projet["nom"]),
+                "symboles": (
+                    symboles_sidebar_projet(projet) if projet.get("statut") == "ok" else None
+                ),
             }
             for projet in projets
         ],

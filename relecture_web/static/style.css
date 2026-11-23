@@ -1140,6 +1140,21 @@ pre.brut {
   font-size: 0.85rem;
 }
 
+/* Symboles « worktree non fusionné » (🔀) / « à pousser » (⬆️) de la barre
+   latérale (issue #136) — juste après le nom, avant l'indicateur de push
+   en arrière-plan ci-dessous. Statiques (contrairement à
+   .indicateur-push-en-cours, animée) et sans rapport avec la pastille de
+   couleur du projet (toujours avant le nom, jamais après) : aspect et
+   emplacement distincts pour ne jamais confondre les trois. Le sens ne
+   repose jamais sur le seul symbole : voir `title`/`aria-label` posés par
+   le template, toujours avec le nombre en texte. */
+.symbole-sidebar-etat {
+  display: inline-block;
+  margin-left: 0.3rem;
+  font-size: 0.8rem;
+  vertical-align: middle;
+}
+
 /* Affichage global du push en arrière-plan (issue #123) sur la barre
    latérale — volontairement distinct de la pastille de couleur du projet
    (.pastille-couleur, statique, juste devant le nom) pour ne jamais être

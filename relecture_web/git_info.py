@@ -2996,6 +2996,72 @@ def get_commits_en_attente(chemin_worktree):
     return {"amont": nom_amont, "commits": commits, "erreur": None}
 
 
+def symboles_sidebar_projet(projet):
+    """Les deux symboles « worktree non fusionné » / « à pousser » de la
+    barre latérale (issue #136) — calculés UNIQUEMENT à partir de
+    `projet["worktrees"]`, déjà entièrement rempli par `charger_etat_projet`
+    pour tout projet local (y compris pour la liste légère de
+    `collect_etat_projets_legers`, elle-même déjà utilisée par la barre
+    latérale via `app._charger_projets`/`injecter_barre_laterale`) :
+    AUCUNE commande git supplémentaire n'est lancée ici, cette fonction ne
+    fait que relire des champs déjà calculés.
+
+    « worktree non fusionné » reprend exactement `worktree["merge_ok"]`
+    (calculé par `est_branche_mergee` contre `branche_cible_comparaison`,
+    tolérant aux projets à plusieurs cibles) — la même notion que le badge
+    « fusionnée » affiché sur la page projet (voir `get_branches_locales`,
+    même appel sous-jacent, même cible) — jamais pour le worktree principal
+    (`est_worktree_principal`) ni pour un worktree sans branche (HEAD
+    détachée, rien à qualifier de « non fusionné »).
+
+    « à pousser » reprend exactement `worktree["commits"]` (calculé par
+    `get_commits_en_attente`) — la même source que le badge « N commit(s)
+    en attente (push) » : une branche sans amont a `commits == []` (son
+    échec vaut "aucune branche amont configurée", voir
+    `get_commits_en_attente`), donc n'allume jamais ce symbole, y compris
+    pour le worktree principal (volontairement inclus ici, lui, contrairement
+    au symbole précédent — rien dans la demande ne l'exclut).
+
+    Retourne {"worktree_non_fusionne": None|{"nombre": int, "titre": str},
+    "a_pousser": None|{"nombre": int, "titre": str}} — "titre" est le texte
+    déjà formé pour l'info-bulle/texte accessible (avec le nombre, jamais
+    affiché à côté du symbole lui-même). Ne lève jamais d'exception : une
+    forme de donnée inattendue (projet en échec, "worktrees" absent...)
+    retombe silencieusement sur "aucun symbole" plutôt que de faire
+    échouer le rendu de la page (voir app.injecter_barre_laterale)."""
+    try:
+        worktrees = projet.get("worktrees") or []
+
+        non_fusionnes = [
+            w for w in worktrees
+            if w.get("branch") and not w.get("est_worktree_principal") and not w.get("merge_ok")
+        ]
+        worktree_non_fusionne = None
+        if non_fusionnes:
+            nombre = len(non_fusionnes)
+            worktree_non_fusionne = {
+                "nombre": nombre,
+                "titre": f"{nombre} worktree{'s' if nombre > 1 else ''} non fusionné{'s' if nombre > 1 else ''}",
+            }
+
+        branches_a_pousser = [w for w in worktrees if w.get("commits")]
+        a_pousser = None
+        if branches_a_pousser:
+            total_commits = sum(len(w["commits"]) for w in branches_a_pousser)
+            if len(branches_a_pousser) == 1:
+                cible = f"sur {branches_a_pousser[0].get('branch') or '?'}"
+            else:
+                cible = f"sur {len(branches_a_pousser)} branches"
+            a_pousser = {
+                "nombre": total_commits,
+                "titre": f"{total_commits} commit{'s' if total_commits > 1 else ''} en attente de push {cible}",
+            }
+
+        return {"worktree_non_fusionne": worktree_non_fusionne, "a_pousser": a_pousser}
+    except Exception:
+        return {"worktree_non_fusionne": None, "a_pousser": None}
+
+
 # Codes à deux lettres que `git status --porcelain=v1` utilise pour un
 # chemin « non fusionné » (issue #55) — `UU` (modifié des deux côtés) est
 # de loin le plus fréquent en pratique sur ce dépôt (worktrees fusionnés en
