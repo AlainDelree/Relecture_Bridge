@@ -26,7 +26,7 @@ FIN_TABLEAU = "<!-- FIN:TABLEAU_PROJETS_ACTIFS"
 # Colonne "Couleur" optionnelle en dernière position du tableau (issue #73) :
 # repérée par sa forme (hexadécimal), pas par un nom de colonne précis, pour
 # rester tolérante à l'absence de la colonne (tableau à 4 champs, dernier
-# champ "Topic ntfy" par ex.) sans jamais lever d'erreur.
+# champ quelconque, par ex. une note libre) sans jamais lever d'erreur.
 MOTIF_COULEUR_HEX = re.compile(r"^#(?:[0-9A-Fa-f]{3}){1,2}$")
 
 TIMEOUT_RESEAU = 20
@@ -217,7 +217,7 @@ def fetch_projets():
         # (issue #608), même convention que la colonne "Nom" ci-dessus.
         # Lecture tolérante par la forme du contenu (voir
         # `normaliser_couleur_hex`), pas par position de colonne fixe ni par
-        # en-tête — un tableau à 4 colonnes existant (ex. "Topic ntfy" en
+        # en-tête — un tableau à 4 colonnes existant (ex. une note libre en
         # dernière position) ne matche simplement pas le motif hexadécimal et
         # retombe sans erreur sur couleur=None.
         couleur = normaliser_couleur_hex(champs[-1].strip("`")) if len(champs) > 3 else None
