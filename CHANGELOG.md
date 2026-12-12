@@ -6,6 +6,20 @@ plus récente en premier.
 Convention d'ajout : voir §10 de `BRIDGE_AGENT_DOC.md`.
 ## 2026-09-21 — issue #60 (relecture_web)
 
+## Issue #141 — 2026-12-12
+
+- Création du fichier de domaine `docs/contexte/zone_export.md` (état
+  actuel de la zone d'export passive : fichiers produits par le hook
+  `post-commit`, hash court en première ligne, flux de relecture,
+  commande `traite`).
+- `CONTEXTE.md` : ajout de la règle de dualité dépôt source /
+  zone d'export, et création de l'index des fichiers de domaine avec la
+  ligne du domaine `zone_export`.
+- Suppression de `CLAUDE.md` à la racine (fichier historique inexploité,
+  faux/périmé — aucune référence trouvée ailleurs dans le dépôt).
+- `RELECTURE_WEB_DOC.md` §8 : ajout d'un renvoi vers
+  `docs/contexte/zone_export.md`.
+
 ## Issue #139 — 2026-12-12
 
 - `relecture_web/git_info.py` : `get_worktrees` capture désormais aussi la
