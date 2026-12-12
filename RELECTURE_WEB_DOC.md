@@ -582,6 +582,9 @@ Une fois un commit lu et validé par Alain, ses fichiers `.diff`/
 distincte de `relecture_web`) — ce qui les retire de la liste des
 résumés en attente.
 
+Voir `docs/contexte/zone_export.md` pour l'état détaillé de cette zone
+d'export passive.
+
 ## 9. Actions disponibles et leurs garde-fous
 
 Depuis l'issue #71, la confirmation avant soumission est graduée selon le
