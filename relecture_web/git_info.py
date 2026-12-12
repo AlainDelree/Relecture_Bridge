@@ -639,7 +639,14 @@ def _lancer_git(repertoire, *args, timeout=TIMEOUT_GIT, entree=None):
 
 
 def get_worktrees(repertoire):
-    """Liste les worktrees actifs d'un dépôt via `git worktree list --porcelain`."""
+    """Liste les worktrees actifs d'un dépôt via `git worktree list --porcelain`.
+
+    Capture aussi la ligne `prunable [<raison>]` (issue #139) que git ajoute
+    pour une entrée résiduelle — typiquement un worktree détaché dont le
+    dossier a été supprimé à la main (ex. la copie temporaire du crochet
+    pre-push) : `prunable` reste False/`prunable_raison` None pour tout
+    worktree normal, True/le texte de git sinon. Affichage seulement ici :
+    cette fonction ne lance jamais `git worktree prune`."""
     resultat = _lancer_git(repertoire, "worktree", "list", "--porcelain")
     if resultat.returncode != 0:
         return []
@@ -650,13 +657,22 @@ def get_worktrees(repertoire):
         if ligne.startswith("worktree "):
             if courant is not None:
                 worktrees.append(courant)
-            courant = {"path": ligne[len("worktree "):], "branch": None, "detache": False}
+            courant = {
+                "path": ligne[len("worktree "):],
+                "branch": None,
+                "detache": False,
+                "prunable": False,
+                "prunable_raison": None,
+            }
         elif courant is None:
             continue
         elif ligne.startswith("branch "):
             courant["branch"] = ligne[len("branch "):].replace("refs/heads/", "", 1)
         elif ligne == "detached":
             courant["detache"] = True
+        elif ligne == "prunable" or ligne.startswith("prunable "):
+            courant["prunable"] = True
+            courant["prunable_raison"] = ligne[len("prunable"):].strip() or None
     if courant is not None:
         worktrees.append(courant)
     return worktrees
@@ -3670,7 +3686,19 @@ def charger_etat_projet(projet, repertoire_bridge_agent=None, branches_cibles=No
 
     lignes_deja_pris = _lignes_deja_pris_watcher(projet["nom"], repertoire_bridge_agent)
     for worktree in get_worktrees(repertoire):
-        worktree.update(get_commits_en_attente(worktree["path"]))
+        # Entrée `prunable` dont le dossier a disparu (issue #139, ex. résidu
+        # de copie temporaire d'un crochet pre-push) : AUCUNE commande git ne
+        # doit cibler ce chemin, il n'existe plus — `os.path.isdir` ne
+        # s'applique qu'à un projet local (jamais un chemin Windows distant,
+        # pour lequel ce test renverrait toujours False sans rien signifier ;
+        # voir `worktree_est_principal` pour le même garde-fou par
+        # `projet_distant`). Pour un projet distant ou un dossier local
+        # toujours présent, comportement inchangé.
+        worktree["dossier_disparu"] = not projet_distant and not os.path.isdir(worktree["path"])
+        if worktree["dossier_disparu"]:
+            worktree.update({"amont": None, "commits": [], "erreur": "dossier introuvable"})
+        else:
+            worktree.update(get_commits_en_attente(worktree["path"]))
         worktree["branche_principale"] = branche_principale
         worktree["est_worktree_principal"] = worktree_est_principal(
             repertoire, worktree["path"], projet_distant

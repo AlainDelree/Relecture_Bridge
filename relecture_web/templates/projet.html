@@ -860,6 +860,28 @@
 </script>
 {% endif %}
 
+{% if projet.worktrees_sans_branche %}
+<section class="worktrees-sans-branche">
+  <h2>Worktrees sans branche (HEAD détachée)</h2>
+  <p class="sous-titre">Comptés par le badge « 🌿 worktree(s) » de la page Projets mais sans branche à rattacher — affichage seulement, aucune action de fusion, suppression ou push proposée ici.</p>
+  <ul class="liste-worktrees-sans-branche">
+    {% for w in projet.worktrees_sans_branche %}
+    <li class="ligne-worktree-sans-branche">
+      <code class="chemin-worktree">{{ w.path }}</code>
+      <button type="button" class="bouton-copier" data-copier="{{ w.path }}" title="Copier le chemin">📋</button>
+      <span class="badge badge--info">HEAD détachée</span>
+      {% if w.prunable %}
+      <span class="badge badge--attention"
+            title="Entrée résiduelle signalée par « git worktree list » — nettoyable avec `git worktree prune` (aucune commande de ce type n'est lancée par cette page).">
+        prunable{% if w.dossier_disparu %} (dossier introuvable){% endif %}{% if w.prunable_raison %} — {{ w.prunable_raison }}{% endif %}
+      </span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section class="outils-projet">
   <h2>🛠️ Outils du projet</h2>
 

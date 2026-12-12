@@ -36,7 +36,8 @@
       <span class="depot">{{ projet.depot }}</span>
       <span class="compteur">({{ projet.resumes|length }})</span>
       {% if projet.nb_worktrees_secondaires %}
-      <span class="badge badge--info">🌿 {{ projet.nb_worktrees_secondaires }} worktree{{ "s" if projet.nb_worktrees_secondaires > 1 else "" }}</span>
+      <span class="badge badge--info"
+            title="Total incluant les worktrees sans branche (HEAD détachée) — voir la page du projet pour le détail de chacun.">🌿 {{ projet.nb_worktrees_secondaires }} worktree{{ "s" if projet.nb_worktrees_secondaires > 1 else "" }}</span>
       {% endif %}
     </a>
     {% elif projet.statut == "distant_a_charger" %}

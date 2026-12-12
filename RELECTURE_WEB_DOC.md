@@ -122,19 +122,29 @@ L'interface est organisée en trois niveaux, chacun avec sa page :
 
 1. **Projets** (`/`) — un projet par ligne, avec le nombre de résumés
    en attente de relecture entre parenthèses, et un badge `🌿 N
-   worktree(s)` s'il y a des worktrees secondaires actifs. Un projet
-   dont le dossier est introuvable ou n'est pas un dépôt git est affiché
-   grisé, sans lien cliquable. Les projets locaux sont listés d'abord
-   (ordre du tableau), puis les projets distants du PC fixe CCW
-   (eux-mêmes dans l'ordre du tableau), séparés par un intitulé « PC fixe
-   (Windows) » qui n'apparaît que s'il en existe au moins un (issue #109)
-   — voir section 11 pour leur statut particulier et le chargement à la
-   demande de leur état complet.
+   worktree(s)` s'il y a des worktrees secondaires actifs. `N` compte
+   TOUS les worktrees secondaires renvoyés par `git worktree list`, y
+   compris un worktree sans branche (HEAD détachée, ex. une copie
+   temporaire d'un crochet `pre-push` restée plantée — issue #139) :
+   l'info-bulle du badge le précise, et la page du projet affiche
+   maintenant ces worktrees sans branche dans leur propre section (voir
+   point 2 ci-dessous et section 4) pour que ce total ne mène jamais à
+   une page qui paraît vide. Un projet dont le dossier est introuvable ou
+   n'est pas un dépôt git est affiché grisé, sans lien cliquable. Les
+   projets locaux sont listés d'abord (ordre du tableau), puis les
+   projets distants du PC fixe CCW (eux-mêmes dans l'ordre du tableau),
+   séparés par un intitulé « PC fixe (Windows) » qui n'apparaît que s'il
+   en existe au moins un (issue #109) — voir section 11 pour leur statut
+   particulier et le chargement à la demande de leur état complet.
 2. **Branches d'un projet** (`/projet/<nom_projet>`) — une branche par
    ligne, avec son dernier commit, son nombre de résumés en attente, et
    des badges d'état (voir section 4). C'est aussi sur cette page
    qu'apparaît, en haut, la section **diagnostic automatique des
-   commits orphelins** (section 3) quand il y en a.
+   commits orphelins** (section 3) quand il y en a, et en bas, une
+   section **worktrees sans branche** (HEAD détachée) quand il y en a au
+   moins un (issue #139, voir section 4) — ces worktrees n'ont par
+   construction aucune branche à rattacher, donc n'apparaissent jamais
+   dans la liste des branches ci-dessus.
 3. **Commits d'une branche** (`/projet/<nom_projet>/branche/<nom_branche>`)
    — chaque commit est une carte repliée (hash + message + date/heure
    réelle du commit, issue #48), qui se déplie au clic pour révéler le
@@ -374,6 +384,31 @@ Sur la page « branches d'un projet » :
   le worktree de la branche sélectionnée ici, mais sur le dossier où le
   merge va réellement s'exécuter (le worktree dédié de la branche CIBLE
   s'il en a un, sinon le dossier principal du projet).
+
+**Worktrees sans branche (HEAD détachée, issue #139) :** une section
+distincte apparaît en bas de cette page, après la liste des branches, dès
+que `git worktree list` renvoie au moins un worktree secondaire sans
+branche (`branch` absent du format `--porcelain`, donc jamais une ligne de
+la liste des branches ci-dessus — pas plus que le dossier principal,
+jamais inclus même détaché). Pour chacun : son chemin complet (avec bouton
+« Copier »), le badge texte `HEAD détachée`, et, quand git le signale
+lui-même via la ligne `prunable`, un second badge `prunable (dossier
+introuvable)` suivi de la raison donnée par git — avec une info-bulle
+rappelant qu'il s'agit d'une entrée résiduelle nettoyable par `git
+worktree prune`. **Affichage seulement** : aucune action de fusion,
+suppression ou push n'est proposée sur ces lignes, et aucune commande git
+d'écriture n'est jamais lancée pour elles. Cas réel qui a motivé cette
+issue : un résidu du crochet `pre-push` (section 13) qui teste une copie
+temporaire du dépôt dans `/tmp`, jamais nettoyée si le crochet est
+interrompu — `git worktree list` continue de la compter dans le badge 🌿
+de la page Projets (section 2) bien après la disparition du dossier.
+Quand le dossier d'une entrée `prunable` n'existe plus sur le disque,
+`charger_etat_projet` ne lance AUCUNE commande git ciblant ce chemin
+(`os.path.isdir` le détecte d'abord) : ni erreur ni lenteur à l'affichage,
+y compris pour un dossier sur un montage réseau devenu indisponible. Ce
+garde-fou ne s'applique jamais à un projet distant du PC fixe CCW (chemin
+Windows, jamais testé par `os.path.isdir` depuis ce process Linux) —
+comportement inchangé pour ces projets.
 
 ## 5. Comparer et Générer rapport (pages de vérification)
 

@@ -1384,6 +1384,7 @@ def projet_route(nom_projet):
 
     if projet["statut"] != "ok":
         projet["branches"] = []
+        projet["worktrees_sans_branche"] = []
         projet["diagnostics_orphelins"] = []
         projet["fichiers_conflit"] = []
         projet["fichiers_resolus_merge"] = []
@@ -1642,6 +1643,16 @@ def projet_route(nom_projet):
     projet["worktree_par_branche"] = {
         worktree["branch"]: worktree for worktree in projet["worktrees"] if worktree["branch"]
     }
+    # Worktrees sans branche (HEAD détachée, issue #139) : comptés par le
+    # badge « 🌿 N worktree(s) » de la page Projets (voir
+    # `nb_worktrees_secondaires` dans `index()`) mais absents de
+    # `worktree_par_branche` ci-dessus faute de branche à rattacher — sans
+    # cette liste, ils restent invisibles sur cette page malgré le badge.
+    # Affichage seulement (voir projet.html) : jamais le worktree principal.
+    projet["worktrees_sans_branche"] = [
+        worktree for worktree in projet["worktrees"]
+        if not worktree["branch"] and not worktree["est_worktree_principal"]
+    ]
 
     return render_template("projet.html", projet=projet, erreur=erreur)
 
