@@ -1870,11 +1870,36 @@ s'afficher, il attend sa fermeture (Annuler ou Échap) — jamais affiché
 par-dessus elle, pour qu'Alain ne valide jamais un résultat de push par
 réflexe en croyant répondre à une confirmation d'action.
 
+**Détection du succès à travers un rechargement de page (issue #142) :**
+la détection d'un succès repose sur une mémoire JS du sondage précédent
+(une entrée vue « en_cours » puis absente de la réponse suivante, voir
+ci-dessus) — mémoire à l'origine remise à zéro par tout rechargement
+complet de la page. Or `templates/projet.html` recharge justement toute la
+page toutes les 4 secondes tant que le push qu'elle affiche est en cours :
+sans précaution, le rechargement qui suit la fin de ce push chargerait
+directement la page sans push en cours, sans jamais observer la
+transition, et ni la fenêtre verte ni le ✅ du titre ne se
+déclencheraient — alors qu'une page restée sur un AUTRE projet (jamais
+rechargée) continuait de fonctionner. `base.html` mémorise donc, dans
+`sessionStorage` (propre à l'onglet, disparaît à sa fermeture — jamais de
+✅ pour un succès ancien à l'ouverture d'un nouvel onglet), la liste des
+projets vus « en_cours » à chaque sondage ; à l'initialisation du script,
+cette liste réamorce `dernierEtatPushConnu` pour que la transition reste
+détectable même après un rechargement. Chaque sondage réécrit cette liste
+avec l'état courant : un projet dont le succès vient d'être détecté n'y
+figure plus, donc n'est jamais rejoué à un rechargement suivant (même
+principe de « purement transitoire » que la fenêtre verte). Repli
+silencieux sur le comportement d'avant cette issue si `sessionStorage` est
+indisponible. Aucun changement côté serveur ni dans la route de sondage.
+
 **Titre de l'onglet :** tant qu'un résultat n'est pas acquitté (refus,
 interrompu, indéterminé — ou qu'une fenêtre verte de succès est en attente
 d'être fermée), le titre de l'onglet porte un préfixe `❌ ` (prioritaire)
 ou `✅ `, restauré à son texte d'origine une fois acquitté/fermé — pour
-prévenir Alain même s'il consulte un autre onglet du navigateur.
+prévenir Alain même s'il consulte un autre onglet du navigateur, y compris
+s'il reste sur la page du projet qui vient d'être poussé (voir le
+paragraphe précédent sur la survie au rechargement automatique de cette
+page).
 
 **Garde-fous :** pas de son ni de notification système, tout reste dans la
 page. Les liens et boutons déjà existants de la barre latérale gardent

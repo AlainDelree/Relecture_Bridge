@@ -7,9 +7,13 @@ vérifier »), acquittement AJAX global, et absence d'affichage quand aucun
 push n'est suivi.
 
 Ne couvre pas le JS de `base.html` (fenêtre de résultat globale, préfixe du
-titre de l'onglet, sondage périodique) : aucun framework de test navigateur
-dans ce dépôt (voir #107) — seuls le rendu serveur (route + template) et
-l'état exposé par `push_arriere_plan.etats_a_signaler` sont vérifiés ici.
+titre de l'onglet, sondage périodique, mémoire `sessionStorage` des
+projets « en_cours » survivant à un rechargement — issue #142) : aucun
+framework de test navigateur dans ce dépôt (voir #107) — seuls le rendu
+serveur (route + template) et l'état exposé par
+`push_arriere_plan.etats_a_signaler` sont vérifiés ici ; ce mécanisme est
+purement côté navigateur et ne modifie ni cette route ni cet état, donc
+rien à ajouter dans ce fichier pour l'issue #142.
 
 Pas de framework de test externe dans ce dépôt (voir #107) : fichier
 `unittest` autonome (stdlib uniquement), même harnais que

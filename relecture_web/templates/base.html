@@ -361,7 +361,57 @@ window.addEventListener("pageshow", function () {
   var INTERVALLE_SONDAGE_CACHE_MS = 20000;
 
   var titreOngletOriginal = document.title;
+
+  // Mémoire des projets vus « en_cours » survivant à un rechargement de
+  // page (issue #142) : sur la page du projet dont le push est en cours,
+  // `templates/projet.html` recharge toute la page toutes les 4 secondes
+  // tant qu'il tourne — ce qui réinitialiserait `dernierEtatPushConnu` au
+  // moment même où le push aboutit, empêchant de reconnaître la transition
+  // « en_cours → absent » ci-dessous (voir `traiterEtatPush`) : ni le ✅ du
+  // titre ni la fenêtre verte « Poussé » ne se déclencheraient alors.
+  // `sessionStorage` est propre à cet onglet et disparaît à sa fermeture
+  // (jamais de ✅ rejoué dans un nouvel onglet), et chaque sondage y
+  // réécrit la liste exacte des projets actuellement « en_cours » : dès
+  // qu'un projet en sort (succès détecté), il n'y est plus, donc jamais
+  // rejoué à un rechargement suivant. Repli silencieux sur le
+  // comportement d'avant cette issue si le stockage est indisponible
+  // (navigation privée stricte, quota, etc.).
+  var CLE_STOCKAGE_PUSH_EN_COURS = "relecture_push_en_cours_vu";
+
+  function stockageSessionDisponible() {
+    try {
+      var cle = "__relecture_test_stockage__";
+      window.sessionStorage.setItem(cle, "1");
+      window.sessionStorage.removeItem(cle);
+      return true;
+    } catch (erreur) {
+      return false;
+    }
+  }
+  var stockagePushDisponible = stockageSessionDisponible();
+
+  function litProjetsEnCoursMemorises() {
+    if (!stockagePushDisponible) return [];
+    try {
+      var brut = window.sessionStorage.getItem(CLE_STOCKAGE_PUSH_EN_COURS);
+      var liste = brut ? JSON.parse(brut) : [];
+      return Array.isArray(liste) ? liste : [];
+    } catch (erreur) {
+      return [];
+    }
+  }
+
+  function memoriserProjetsEnCours(noms) {
+    if (!stockagePushDisponible) return;
+    try {
+      window.sessionStorage.setItem(CLE_STOCKAGE_PUSH_EN_COURS, JSON.stringify(noms));
+    } catch (erreur) { /* repli silencieux, comme à l'ouverture */ }
+  }
+
   var dernierEtatPushConnu = {};
+  litProjetsEnCoursMemorises().forEach(function (nom) {
+    dernierEtatPushConnu[nom] = { etat: "en_cours" };
+  });
   var occurrencesPushTraitees = {}; // nom_projet -> clé de la dernière occurrence déjà mise en file sur cette page
   var filePopupsPush = [];
   var popupPushActif = null;
@@ -602,6 +652,14 @@ window.addEventListener("pageshow", function () {
         mettreEnFilePush(nom, {}, "pousse");
       }
     });
+
+    // Réécrit la mémoire persistante (voir plus haut) avec la liste à jour
+    // des projets actuellement « en_cours » — un projet qui vient de
+    // disparaître (succès détecté juste au-dessus) n'y figure plus, donc ne
+    // sera jamais rejoué à un rechargement suivant.
+    memoriserProjetsEnCours(Object.keys(projets).filter(function (nom) {
+      return projets[nom].etat === "en_cours";
+    }));
 
     dernierEtatPushConnu = projets;
     actualiserTitreOnglet();
